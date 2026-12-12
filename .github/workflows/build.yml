@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: Build iOS 12 package (macOS)
+    name: Build iOS 12 package
     runs-on: macos-15
 
     steps:
@@ -17,16 +17,15 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew update
           brew install ldid dpkg xz
 
       - name: Install Theos and iOS SDKs
-  run: |
-    git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-    git clone https://github.com/theos/sdks.git "$HOME/theos/sdks-temp"
-    cp -R "$HOME/theos/sdks-temp/." "$HOME/theos/sdks/"
-    rm -rf "$HOME/theos/sdks-temp"
-    echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone https://github.com/theos/sdks.git "$HOME/theos/sdks-temp"
+          cp -R "$HOME/theos/sdks-temp/." "$HOME/theos/sdks/"
+          rm -rf "$HOME/theos/sdks-temp"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
       - name: Build Debian package
         run: |
