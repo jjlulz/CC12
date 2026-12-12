@@ -1,3 +1,4 @@
+
 #import "Tweak.h"
 #import "CC26Preferences/CC26LocalizableManager.h"
 
@@ -6,6 +7,7 @@
 - (void)plusTapped;
 - (void)powerTapped;
 @end
+
 @implementation CC26LegacyButtonActions
 + (instancetype)shared {
     static CC26LegacyButtonActions *instance;
@@ -13,11 +15,13 @@
     dispatch_once(&once, ^{ instance = [CC26LegacyButtonActions new]; });
     return instance;
 }
+
 - (void)plusTapped {
     UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [gen impactOccurred];
     [((SpringBoard *)[%c(SpringBoard) sharedApplication]) applicationOpenURL:[NSURL URLWithString:@"prefs:root=ControlCenter&path=CUSTOMIZE_CONTROLS"]];
 }
+
 - (void)powerTapped {
     UIImpactFeedbackGenerator *gen = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
     [gen impactOccurred];
@@ -26,6 +30,31 @@
     posix_spawn(&pid, ROOT_PATH("/usr/bin/sbreload"), NULL, NULL, (char *const *)args, NULL);
 }
 @end
+
+// Custom iOS 12-compatible power icon
+static UIImage *CC26PowerIcon(UIColor *color) {
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(24, 24), NO, 0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+
+    CGContextSetStrokeColorWithColor(ctx, color.CGColor);
+    CGContextSetLineWidth(ctx, 2.2);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
+
+    // Power ring
+    CGContextAddArc(ctx, 12, 12, 8, M_PI * 0.15, M_PI * 0.85, 0);
+    CGContextStrokePath(ctx);
+
+    // Vertical power line
+    CGContextMoveToPoint(ctx, 12, 2);
+    CGContextAddLineToPoint(ctx, 12, 12);
+    CGContextStrokePath(ctx);
+
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+
+    return image;
+}
 
 static void CC26SetContinuousCorners(CALayer *layer) {
     SEL setter = NSSelectorFromString(@"setContinuousCorners:");
@@ -42,16 +71,16 @@ static void CC26SetContinuousCorners(CALayer *layer) {
 CGFloat getModuleRadius(UIView *moduleView) {
     CGFloat width = moduleView.frame.size.width;
     CGFloat height = moduleView.frame.size.height;
-    if ((width < 100 && height < 100) && width == height) { // 1x1 module
+    if ((width < 100 && height < 100) && width == height) {
         return width / 2;
     } else if ((width > height) || (height > width)) {
-        return fminf(width, height) / 2; // Rectangular module
-    } else if ((width > 100 && height > 100) && width == height) { // large square module
+        return fminf(width, height) / 2;
+    } else if ((width > 100 && height > 100) && width == height) {
         return width / 4;
-    } else  if (width > 100 && height > 100) { // 1x1 module
+    } else if (width > 100 && height > 100) {
         return width / 4;
     }
-    return 0; // may need more cases for odd shaped modules such as CCSupport's 2x4 module
+    return 0;
 }
 
 NSArray *findAllSubviewsOfClass(UIView *view, Class cls) {
@@ -146,7 +175,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
 - (void)layoutSubviews {
     %orig;
 
-    // Only apply inside Control Center
     BOOL isInsideCC = NO;
     UIView *v = self;
     while (v.superview) {
@@ -158,14 +186,12 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     }
     if (!isInsideCC) return;
 
-    // Skip if ancestor MRUNowPlayingView is in expanded layout
     UIView *parent = self.superview;
     while (parent) {
         if ([parent isKindOfClass:%c(MRUNowPlayingView)]) {
             @try {
                 NSInteger layout = [[parent valueForKey:@"_layout"] integerValue];
                 if (layout == 2 || layout == 1) {
-                    // Reset masksToBounds we set in collapsed mode
                     Ivar routingIvar = class_getInstanceVariable(object_getClass(self), "_routingButton");
                     if (routingIvar) {
                         UIView *rb = object_getIvar(self, routingIvar);
@@ -186,21 +212,17 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     CGFloat W = self.bounds.size.width;
     CGFloat H = self.bounds.size.height;
 
-    // --- Read preference overrides (negative = use default) ---
-    CGFloat prefArtX   = mediaArtworkX;
-    CGFloat prefArtY   = mediaArtworkY;
-    CGFloat prefArtSz  = mediaArtworkSize;
-    CGFloat prefBtnX   = mediaRoutingBtnX;
-    CGFloat prefBtnY   = mediaRoutingBtnY;
-    CGFloat prefBtnSz  = mediaRoutingBtnSize;
-    CGFloat prefLblX   = mediaLabelX;
-    CGFloat prefLblY   = mediaLabelY;
-    CGFloat prefLblW   = mediaLabelW;
-    CGFloat prefLblH   = mediaLabelH;
+    CGFloat prefArtX = mediaArtworkX;
+    CGFloat prefArtY = mediaArtworkY;
+    CGFloat prefArtSz = mediaArtworkSize;
+    CGFloat prefBtnX = mediaRoutingBtnX;
+    CGFloat prefBtnY = mediaRoutingBtnY;
+    CGFloat prefBtnSz = mediaRoutingBtnSize;
+    CGFloat prefLblX = mediaLabelX;
+    CGFloat prefLblY = mediaLabelY;
+    CGFloat prefLblW = mediaLabelW;
+    CGFloat prefLblH = mediaLabelH;
 
-    // === ROW 1: Artwork LEFT + Routing button RIGHT, same vertical center ===
-
-    // Artwork
     UIView *artworkView = nil;
     Ivar artworkIvar = class_getInstanceVariable(object_getClass(self), "_artworkView");
     if (artworkIvar) artworkView = object_getIvar(self, artworkIvar);
@@ -220,7 +242,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
         artworkView.clipsToBounds = YES;
     }
 
-    // Routing button (AirPlay) — same row, right-aligned, vertically centered with artwork
     UIView *routingButton = nil;
     Ivar routingIvar = class_getInstanceVariable(object_getClass(self), "_routingButton");
     if (routingIvar) routingButton = object_getIvar(self, routingIvar);
@@ -237,7 +258,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
         routingButton.layer.masksToBounds = YES;
     }
 
-    // === ROW 2: Label view BELOW artwork+routing row, full width ===
     UIView *labelView = nil;
     Ivar labelIvar = class_getInstanceVariable(object_getClass(self), "_labelView");
     if (labelIvar) labelView = object_getIvar(self, labelIvar);
@@ -282,10 +302,10 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     }
     %orig;
 }
+
 - (void)layoutSubviews {
     %orig;
 
-    // Only apply inside Control Center
     BOOL isInsideCC = NO;
     UIView *v = self;
     while (v.superview) {
@@ -297,7 +317,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     }
     if (!isInsideCC) return;
 
-    // Skip if expanded
     UIView *ancestor = self.superview;
     while (ancestor) {
         if ([ancestor isKindOfClass:%c(MRUNowPlayingView)]) {
@@ -310,7 +329,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
         ancestor = ancestor.superview;
     }
 
-    // Get marquee views and standalone label views
     UIView *titleMarquee = nil;
     UIView *subtitleMarquee = nil;
     UIView *titleLabel = nil;
@@ -326,15 +344,9 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     iv = class_getInstanceVariable(object_getClass(self), "_subtitleLabel");
     if (iv) subtitleLabel = object_getIvar(self, iv);
 
-    // Use marquee views for positioning
     UIView *titleView = titleMarquee ?: titleLabel;
     UIView *subtitleView = subtitleMarquee ?: subtitleLabel;
 
-    // _titleLabel/_subtitleLabel are INSIDE the marquee views.
-    // Do NOT touch their hidden state — the system manages it
-    // to avoid duplication with the marquee's own scrolling content.
-
-    // Hide _routeLabel in compact mode (not needed)
     UIView *routeLabel = nil;
     iv = class_getInstanceVariable(object_getClass(self), "_routeLabel");
     if (iv) routeLabel = object_getIvar(self, iv);
@@ -351,7 +363,6 @@ static void cc26_forceSubviewAlphas(UIView *view) {
         subtitleView.translatesAutoresizingMaskIntoConstraints = YES;
         titleView.clipsToBounds = YES;
         subtitleView.clipsToBounds = YES;
-        // Force visibility on self and children
         self.layer.opacity = 1.0;
         titleView.layer.opacity = 1.0;
         subtitleView.layer.opacity = 1.0;
@@ -365,11 +376,9 @@ static void cc26_forceSubviewAlphas(UIView *view) {
         titleView.frame = CGRectMake(0, startY, W, titleH);
         subtitleView.frame = CGRectMake(0, startY + titleH + lineSpacing, W, subtitleH);
 
-        // Bold title, regular subtitle
         adjustLabelFontsInView(titleView, YES);
         adjustLabelFontsInView(subtitleView, NO);
 
-        // Delayed re-force in case system overrides alpha after layout
         dispatch_async(dispatch_get_main_queue(), ^{
             self.layer.opacity = 1.0;
             for (UIView *sub in self.subviews) {
@@ -451,24 +460,30 @@ static void cc26_forceSubviewAlphas(UIView *view) {
     }
     cc26_isApplyingGlyph = NO;
 }
+
 - (void)didMoveToWindow {
     %orig;
     [self cc26_applyGlyphColor];
 }
+
 - (void)_applyGlyphState:(id)arg1 performConfiguration:(BOOL)arg2 {
     %orig;
     [self cc26_applyGlyphColor];
 }
+
 - (void)_setActiveGlyphView:(id)arg1 {
     %orig;
     [self cc26_applyGlyphColor];
 }
+
 - (BOOL)isGroupRenderingRequired {
     return NO;
 }
+
 - (NSArray *)punchOutRootLayers {
     return nil;
 }
+
 - (NSArray *)punchOutRenderingViews {
     return nil;
 }
@@ -496,7 +511,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         return;
     }
 
-    // Check parent MRUNowPlayingView layout
     UIView *npView = self.superview;
     if ([npView isKindOfClass:%c(MRUNowPlayingView)]) {
         @try {
@@ -515,7 +529,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
     CGFloat H = self.bounds.size.height;
     CGFloat pad = 8.0;
 
-    // Position headerView: top portion with padding
     UIView *headerView = nil;
     Ivar headerIvar = class_getInstanceVariable(object_getClass(self), "_headerView");
     if (headerIvar) headerView = object_getIvar(self, headerIvar);
@@ -531,7 +544,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
 
     self.clipsToBounds = NO;
 
-    // Position transportControlsView: centered at bottom
     UIView *transportView = nil;
     Ivar transportIvar = class_getInstanceVariable(object_getClass(self), "_transportControlsView");
     if (transportIvar) transportView = object_getIvar(self, transportIvar);
@@ -566,7 +578,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
     if (!isInsideCC) return;
 
     @try {
-        // Walk up to find parent MRUNowPlayingView
         UIView *ancestor = self.superview;
         while (ancestor && ![ancestor isKindOfClass:%c(MRUNowPlayingView)]) {
             ancestor = ancestor.superview;
@@ -596,7 +607,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
 }
 %end
 
-
 %hook CCUIContentModuleContentContainerView
 - (void)layoutSubviews {
     %orig;
@@ -612,12 +622,9 @@ static BOOL cc26ControlsLayoutInProgress = NO;
     CGFloat H = self.bounds.size.height;
     CGFloat minDim = fminf(W, H);
 
-    // --- Determine container radius ---
-    // Media module takes priority (it contains sliders internally when expanded)
     BOOL isStandaloneSlider = containsAnySlider && !containsMedia;
     CGFloat radius;
     if (isStandaloneSlider) {
-        // Standalone sliders: fully rounded (half of shorter side) — never elliptic
         radius = minDim / 2.0;
     } else if (opened) {
         radius = 65.0;
@@ -625,8 +632,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         radius = getModuleRadius(self);
     }
 
-    // --- Container border ---
-    // Suppress container border for media/slider/focus when expanded (they handle their own)
     BOOL suppressContainerBorder = opened && (containsMedia || isStandaloneSlider || containsFocus);
     CGFloat containerBorderWidth = suppressContainerBorder ? 0.0 : 2.0;
 
@@ -637,7 +642,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
     self.layer.borderColor = [UIColor colorWithWhite:0.5 alpha:0.3].CGColor;
     self.layer.masksToBounds = YES;
 
-    // --- Slider inner views: fully rounded based on their own bounds ---
     if (containsSlider) {
         NSArray *sliders = findAllSubviewsOfClass(self, %c(CCUIContinuousSliderView));
         for (UIView *slider in sliders) {
@@ -646,7 +650,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
             slider.layer.cornerRadius = sliderRadius;
             CC26SetContinuousCorners(slider.layer);
             slider.clipsToBounds = YES;
-            // Only add border on standalone sliders, not sliders inside media
             if (isStandaloneSlider) {
                 slider.layer.borderWidth = 1.0;
                 slider.layer.borderColor = [UIColor colorWithWhite:0.5 alpha:0.3].CGColor;
@@ -654,7 +657,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         }
     }
 
-    // --- Stepped slider inner views (e.g. ringer toggle) ---
     if (containsSteppedSlider) {
         NSArray *steppedSliders = findAllSubviewsOfClass(self, %c(CCUISteppedSliderView));
         for (UIView *slider in steppedSliders) {
@@ -666,7 +668,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         }
     }
 
-    // --- MTMaterialView backgrounds: round to their own bounds ---
     if (containsAnySlider) {
         NSArray *materials = findAllSubviewsOfClass(self, %c(MTMaterialView));
         for (UIView *mat in materials) {
@@ -677,7 +678,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         }
     }
 
-    // --- Media module: single border on MRUNowPlayingView only when expanded ---
     if (containsMedia && opened) {
         UIView *npv = findSubviewOfClass(self, %c(MRUNowPlayingView));
         if (npv) {
@@ -689,7 +689,6 @@ static BOOL cc26ControlsLayoutInProgress = NO;
         }
     }
 
-    // --- Focus/Activity module ---
     if (containsFocus) {
         UIView *focus = findSubviewOfClass(self, %c(FCUIActivityControl));
         if (focus) {
@@ -708,8 +707,8 @@ static BOOL cc26ControlsLayoutInProgress = NO;
     %orig;
 
     UIView *view = self.view;
-    CGFloat iconSize = 14; // Kleinere Icons
-    CGFloat buttonPadding = 6; // Button etwas größer für Touchfläche
+    CGFloat iconSize = 14;
+    CGFloat buttonPadding = 6;
     CGFloat buttonSize = iconSize + buttonPadding;
     CGFloat yOffset = 23;
     CGFloat safeLeft = view.window.safeAreaInsets.left ?: 36;
@@ -746,9 +745,9 @@ static BOOL cc26ControlsLayoutInProgress = NO;
             power = [UIButton buttonWithType:UIButtonTypeSystem];
             power.tag = 998;
 
-            [power setTitle:@"⏻" forState:UIControlStateNormal];
-            power.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightRegular];
+            [power setImage:CC26PowerIcon(powerColor) forState:UIControlStateNormal];
             power.tintColor = powerColor;
+            power.imageView.contentMode = UIViewContentModeScaleAspectFit;
             power.alpha = 0.0;
             power.transform = CGAffineTransformMakeScale(0.6, 0.6);
             power.frame = CGRectMake(view.bounds.size.width - safeRight - buttonSize, yOffset - 10, buttonSize, buttonSize);
@@ -758,11 +757,11 @@ static BOOL cc26ControlsLayoutInProgress = NO;
             [view addSubview:power];
         }
 
-        // Update Frames (z. B. bei Rotation)
+        // Update Frames
         plus.frame = CGRectMake(safeLeft - 10, yOffset - 10, buttonSize + 15, buttonSize + 15);
         power.frame = CGRectMake(view.bounds.size.width - safeRight - buttonSize - 10, yOffset - 10, buttonSize + 15, buttonSize + 15);
 
-        // Animation je nach Zustand
+        // Animation
         switch (state) {
             case 1: {
                 plus.transform = CGAffineTransformMakeScale(0.6, 0.6);
@@ -801,8 +800,10 @@ static BOOL cc26ControlsLayoutInProgress = NO;
 static void loadPreferences(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     NSNumber *enabledValue = (NSNumber *)[[NSUserDefaults standardUserDefaults] objectForKey:@"enabled" inDomain:domain];
     enabled = (enabledValue) ? [enabledValue boolValue] : NO;
+
     NSNumber *enableTopButtonsValue = (NSNumber *)[[NSUserDefaults standardUserDefaults] objectForKey:@"enableTopButtons" inDomain:domain];
     enableTopButtons = (enableTopButtonsValue) ? [enableTopButtonsValue boolValue] : YES;
+
     NSNumber *colorSliderGlyphsValue = (NSNumber *)[[NSUserDefaults standardUserDefaults] objectForKey:@"colorSliderGlyphs" inDomain:domain];
     colorSliderGlyphs = (colorSliderGlyphsValue) ? [colorSliderGlyphsValue boolValue] : YES;
 
@@ -833,7 +834,7 @@ static void loadPreferences(CFNotificationCenterRef center, void *observer, CFSt
 }
 
 %ctor {
-    loadPreferences(NULL, NULL, NULL, NULL, NULL); // Load prefs
+    loadPreferences(NULL, NULL, NULL, NULL, NULL);
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, loadPreferences, (CFStringRef)preferencesNotification, NULL, CFNotificationSuspensionBehaviorCoalesce);
     if (enabled) {
         %init(CC26)
