@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build iOS 12 package (macOS)
-    runs-on: macos-26-intel
+    runs-on: macos-15-xlarge
 
     steps:
       - name: Check out source
