@@ -2,8 +2,6 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import "LGGlass.h"
-#import "LGHostRegistry.h"
-#import "LGCoverSheetState.h"
 #import <objc/runtime.h>
 
 @interface CCUIControlCenterViewController : UIViewController
@@ -50,10 +48,7 @@ static void CC12StyleTree(UIView *root, NSUInteger depth) {
 
 - (void)viewDidLayoutSubviews {
     %orig;
-
-    if (LGActive() && LGHostEnabled(@"ControlCenter")) {
-        CC12StyleTree(self.view, 0);
-    }
+    CC12StyleTree(self.view, 0);
 }
 
 %end
