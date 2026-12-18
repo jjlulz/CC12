@@ -1,10 +1,10 @@
-Package: com.cureux.cc26
-Name: CC26
+Package: com.cureux.cc12
+Name: CC12
 Version: 1.0.2
 Architecture: iphoneos-arm
 Description: A sleek reimagination of Control Center.
 Maintainer: therealhoodboy
-Author: therealhoodboy
+Author: jjlulz (iOS 12 port), therealhoodboy (original).
 Section: Tweaks
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader, firmware (>= 12.0), firmware (<< 13.0)
 Conflicts: com.dvntm.cc18
